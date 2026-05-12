@@ -1,0 +1,27 @@
+- main [ref=e2]:
+  - generic [ref=e3]:
+    - heading "Prompt Design Agent" [level=1] [ref=e4]
+    - generic [ref=e7]: 生成中
+  - generic [ref=e8]:
+    - generic [ref=e9]:
+      - heading "创建提示词草稿" [level=2] [ref=e11]
+      - generic [ref=e12]:
+        - generic [ref=e13]:
+          - generic [ref=e14]: Session ID
+          - textbox "Session ID" [ref=e15]: web_session_001
+        - generic [ref=e16]:
+          - generic [ref=e17]: 用户需求
+          - textbox "用户需求" [ref=e18]: 帮我生成五张不同方向角度的鲸影局部特写，符合光刻要求的灰度图，纯黑背景，极简抽象，9:16，4K
+        - generic [ref=e19]:
+          - generic [ref=e20]:
+            - generic [ref=e21]: 模式
+            - textbox "模式" [ref=e22]: create
+          - generic [ref=e23]:
+            - generic [ref=e24]: 接口
+            - textbox "接口" [ref=e25]: /api/prompt-design/create
+        - generic [ref=e26]:
+          - button "生成提示词" [disabled] [ref=e27]
+          - button "清空结果" [ref=e28] [cursor=pointer]
+    - generic [ref=e29]:
+      - heading "输出结果" [level=2] [ref=e31]
+      - generic [ref=e32]: 提交需求后，这里会显示结构化需求、优化 Prompt、Negative Prompt 和可选版本。

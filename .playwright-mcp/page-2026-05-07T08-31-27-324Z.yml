@@ -1,0 +1,79 @@
+- main [ref=e2]:
+  - generic [ref=e3]:
+    - heading "Prompt Design Agent" [level=1] [ref=e4]
+    - generic [ref=e7]: 优化中
+  - generic [ref=e8]:
+    - generic [ref=e9]:
+      - heading "创建提示词草稿" [level=2] [ref=e11]
+      - generic [ref=e12]:
+        - generic [ref=e13]:
+          - generic [ref=e14]: Session ID
+          - textbox "Session ID" [ref=e15]: web_session_001
+        - generic [ref=e16]:
+          - generic [ref=e17]: 用户需求
+          - textbox "用户需求" [ref=e18]: 帮我生成五张不同方向角度的鲸影局部特写，符合光刻要求的灰度图，纯黑背景，极简抽象，9:16，4K
+        - generic [ref=e19]:
+          - generic [ref=e20]:
+            - generic [ref=e21]: 模式
+            - textbox "模式" [ref=e22]: create
+          - generic [ref=e23]:
+            - generic [ref=e24]: 接口
+            - textbox "接口" [ref=e25]: /api/prompt-design/create
+        - generic [ref=e26]:
+          - button "生成提示词" [disabled] [ref=e27]
+          - button "清空结果" [ref=e28] [cursor=pointer]
+    - generic [ref=e29]:
+      - heading "输出结果" [level=2] [ref=e31]
+      - generic [ref=e33]:
+        - generic [ref=e34]:
+          - generic [ref=e35]:
+            - strong [ref=e36]: 状态
+            - text: WAITING_USER_CONFIRMATION / text_to_image
+          - generic [ref=e37]:
+            - strong [ref=e38]: LLM
+            - text: 已使用 kimi / moonshot-v1-8k
+          - generic [ref=e39]:
+            - strong [ref=e40]: 主题
+            - text: 鲸影局部特写
+          - generic [ref=e41]:
+            - strong [ref=e42]: 参数
+            - text: 5 张，9:16，2160x3840
+        - generic [ref=e43]:
+          - generic [ref=e44]: 可编辑 Prompt
+          - textbox "可编辑 Prompt" [ref=e45]: 竖版9:16图像，主题为鲸影局部特写，画面呈现不同方向角度。整体风格为光刻要求的灰度图、极简抽象，适用于光刻。背景要求：纯黑。画面采用9:16，主体层次清晰，视觉重心稳定。质量要求：4K。强调自然的明暗过渡、清晰的主体轮廓、干净表面和高级材质质感。整体画面应克制、纯净、具有设计感，适合用于 AI 图像生成模型输出。可作为一组5张方向、角度或细节有差异的系列图。
+          - generic [ref=e46]: 当前版本：prompt_v001；上一版本：-
+          - generic [ref=e47]:
+            - button "保存手动修改" [disabled] [ref=e48]
+            - button "确认 Prompt" [disabled] [ref=e49]
+        - generic [ref=e50]:
+          - generic [ref=e51]: 用户反馈 / 继续优化方向
+          - textbox "用户反馈 / 继续优化方向" [ref=e52]:
+            - /placeholder: 例如：可选版本太简单，增加构图差异、材质语言和光刻加工约束
+            - text: 可选版本太简单，增加构图差异、材质语言和光刻加工约束；每个版本都要写成可直接生图的完整 Prompt。
+          - button "根据反馈继续优化" [disabled] [ref=e54]
+        - generic [ref=e55]:
+          - generic [ref=e56]: Negative Prompt
+          - generic [ref=e57]: 彩色, 彩色背景, 细节过多, 复杂图案, 低分辨率, 模糊不清, 非灰度, 噪点, 过曝, 欠曝
+        - generic [ref=e58]:
+          - generic [ref=e59]: 可选版本
+          - generic [ref=e60]:
+            - article [ref=e61]:
+              - heading "极简剪影版" [level=3] [ref=e62]
+              - paragraph [ref=e63]: 竖版9:16鲸影局部特写图像，极简抽象风格，纯黑，主体只保留局部轮廓和关键负形，放在黄金分割区域，四周保留大面积纯净黑场。灰度从深黑到冷灰平滑过渡，边缘柔和但可识别，零噪点、无文字水印，适合做克制的灰度光刻图、手机壁纸和高端CMF纹理参考。
+            - article [ref=e64]:
+              - heading "流线光刻版" [level=3] [ref=e65]
+              - paragraph [ref=e66]: 竖版9:16鲸影局部特写图像，强调流线结构、方向角度变化和局部特写张力，纯黑，主体轮廓像光刻蚀刻出的灰度曲线，前景深灰、中段中灰、边缘浅灰过渡。构图避免正中，形成斜向视觉路径，高对比但不死黑，边界清晰，表面干净，适合输出一组角度不同但风格统一的灰度光刻系列。
+            - article [ref=e67]:
+              - heading "高对比CMF材质版" [level=3] [ref=e68]
+              - paragraph [ref=e69]: 竖版9:16鲸影局部特写材质纹理图，强调CMF表面设计语言和光刻加工友好的灰度层次。画面以局部纹理、微弱起伏和抽象轮廓构成主体，纯黑，灰度过渡细腻、边缘连续、表面无颗粒污染，避免真实摄影感、卡通感和复杂背景。整体像高端手机背壳上的隐性纹理，低调、精密、可加工。
+        - generic [ref=e70]:
+          - generic [ref=e71]: Rethink
+          - list [ref=e72]:
+            - listitem [ref=e73]: 重新检查任务类型：text_to_image，当前状态：WAITING_USER_CONFIRMATION。
+            - listitem [ref=e74]: 保留核心意图：主题=鲸影局部特写，比例=9:16，数量=5。
+            - listitem [ref=e75]: 确认输出仍是可编辑 Prompt，必须由用户确认后才进入 READY_FOR_GENERATION。
+            - listitem [ref=e76]: 套用记忆偏好：暂无历史反馈，按当前需求生成。
+        - generic [ref=e77]:
+          - generic [ref=e78]: Memory
+          - list [ref=e79]:
+            - listitem [ref=e80]: 暂无

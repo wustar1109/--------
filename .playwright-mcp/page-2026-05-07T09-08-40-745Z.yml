@@ -1,0 +1,68 @@
+- main [ref=e2]:
+  - generic [ref=e3]:
+    - heading "Prompt Design Agent" [level=1] [ref=e4]
+    - generic [ref=e7]: 已确认
+  - generic [ref=e8]:
+    - generic [ref=e9]:
+      - heading "创建提示词草稿" [level=2] [ref=e11]
+      - generic [ref=e12]:
+        - generic [ref=e13]:
+          - generic [ref=e14]: Session ID
+          - textbox "Session ID" [ref=e15]: web_session_001
+        - generic [ref=e16]:
+          - generic [ref=e17]: 用户需求
+          - textbox "用户需求" [ref=e18]: 帮我生成五张不同方向角度的鲸影局部特写，符合光刻要求的灰度图，纯黑背景，极简抽象，9:16，4K
+        - generic [ref=e19]:
+          - generic [ref=e20]:
+            - generic [ref=e21]: 模式
+            - textbox "模式" [ref=e22]: create
+          - generic [ref=e23]:
+            - generic [ref=e24]: 接口
+            - textbox "接口" [ref=e25]: /api/prompt-design/create
+        - generic [ref=e26]:
+          - button "生成提示词" [ref=e27] [cursor=pointer]
+          - button "清空结果" [ref=e28] [cursor=pointer]
+    - generic [ref=e29]:
+      - heading "输出结果" [level=2] [ref=e31]
+      - generic [ref=e33]:
+        - generic [ref=e34]:
+          - generic [ref=e35]:
+            - strong [ref=e36]: 状态
+            - text: READY_FOR_GENERATION / text_to_image
+          - generic [ref=e37]:
+            - strong [ref=e38]: LLM
+            - text: 未使用 kimi / moonshot-v1-8k
+          - generic [ref=e39]:
+            - strong [ref=e40]: 主题
+            - text: 鲸影局部特写
+          - generic [ref=e41]:
+            - strong [ref=e42]: 参数
+            - text: 5 张，9:16，2160x3840
+        - generic [ref=e43]:
+          - generic [ref=e44]: 可编辑 Prompt
+          - textbox "可编辑 Prompt" [ref=e45]: 竖版9:16鲸影局部特写图像，强调流线结构、方向角度变化和局部特写张力，纯黑背景，主体轮廓像光刻蚀刻出的灰度曲线，前景深灰、中段中灰、边缘浅灰过渡。构图避免正中，形成斜向视觉路径，高对比但不死黑，边界清晰，表面干净，适合输出一组角度不同但风格统一的灰度光刻系列。
+          - generic [ref=e46]: 当前版本：prompt_v002；上一版本：prompt_v001
+          - generic [ref=e47]:
+            - button "保存手动修改" [ref=e48] [cursor=pointer]
+            - button "确认 Prompt" [ref=e49] [cursor=pointer]
+        - generic [ref=e50]:
+          - generic [ref=e51]: 用户反馈 / 继续优化方向
+          - textbox "用户反馈 / 继续优化方向" [ref=e52]:
+            - /placeholder: 例如：可选版本太简单，增加构图差异、材质语言和光刻加工约束
+          - button "根据反馈继续优化" [ref=e54] [cursor=pointer]
+        - generic [ref=e55]:
+          - generic [ref=e56]: Negative Prompt
+          - generic [ref=e57]: 彩色，彩色污染，低清晰度，模糊，噪点，颗粒污染，文字，水印，logo，过曝，死黑细节丢失，杂乱背景，主体居中，边缘破碎，低质感，变形，多余物体，复杂细节，噪点污染，模糊边缘，复杂背景，杂乱线条
+        - generic [ref=e59]: 可选版本
+        - generic [ref=e70]:
+          - generic [ref=e71]: Rethink
+          - list [ref=e72]:
+            - listitem [ref=e82]: 重新检查任务类型：text_to_image，当前状态：READY_FOR_GENERATION。
+            - listitem [ref=e83]: 保留核心意图：主题=鲸影局部特写，比例=9:16，数量=5。
+            - listitem [ref=e84]: 确认输出仍是可编辑 Prompt，必须由用户确认后才进入 READY_FOR_GENERATION。
+            - listitem [ref=e85]: 套用记忆偏好：可选版本不够丰富
+        - generic [ref=e77]:
+          - generic [ref=e78]: Memory
+          - list [ref=e79]:
+            - listitem [ref=e86]: 可选版本需要更具体：每个版本必须有明确构图、材质、灰度层次、加工约束和差异点。
+            - listitem [ref=e87]: 可选版本不够丰富
