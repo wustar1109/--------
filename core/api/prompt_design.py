@@ -8,9 +8,13 @@ from core.models.prompt_design_schema import (
     PromptDesignRequest,
     PromptDesignResult,
 )
+from core.prompts.prompt_design_role_templates import role_template_options
 
 router = APIRouter(prefix="/api/prompt-design", tags=["Prompt Design"])
-agent = PromptDesignAgent(memory_path=".prompt_design_memory.json")
+agent = PromptDesignAgent(
+    memory_path=".prompt_design_memory.json",
+    history_path=".prompt_design_history.json",
+)
 
 
 @router.post("/create", response_model=PromptDesignResult)
@@ -36,3 +40,8 @@ async def confirm_prompt(request: PromptDesignRequest) -> PromptDesignResult:
 @router.get("/sessions/{session_id}/versions", response_model=list[PromptDesignResult])
 async def list_prompt_versions(session_id: str) -> list[PromptDesignResult]:
     return agent.get_history(session_id)
+
+
+@router.get("/role-templates")
+async def list_role_templates() -> list[dict[str, str | bool]]:
+    return role_template_options()

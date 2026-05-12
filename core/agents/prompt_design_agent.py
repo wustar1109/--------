@@ -16,6 +16,7 @@ from core.models.prompt_design_schema import (
     PromptVariant,
     TaskType,
 )
+from core.prompts.prompt_design_role_templates import resolve_role_template
 from core.services.prompt_design_llm import PromptDesignLLMClient, create_prompt_design_llm_client
 
 
@@ -72,9 +73,11 @@ class PromptDesignAgent:
         self,
         llm_client: PromptDesignLLMClient | None = None,
         memory_path: str | Path | None = None,
+        history_path: str | Path | None = None,
     ) -> None:
         self.name = "prompt_design_agent"
-        self._history: dict[str, list[PromptDesignResult]] = {}
+        self._history_path = Path(history_path) if history_path else None
+        self._history: dict[str, list[PromptDesignResult]] = self._load_history()
         self.llm_client = llm_client or create_prompt_design_llm_client()
         self._memory_path = Path(memory_path) if memory_path else None
         self._memory: dict[str, list[str]] = self._load_memory()
@@ -113,6 +116,7 @@ class PromptDesignAgent:
             request.session_id,
             self._compose_optimized_prompt(parsed),
         )
+        optimized_prompt = self._ensure_prompt_has_gain(parsed, optimized_prompt, request)
         return self._build_result(
             request=request,
             status=PromptDesignStatus.WAITING_USER_CONFIRMATION,
@@ -279,6 +283,7 @@ class PromptDesignAgent:
         optimized_prompt = llm_output.optimized_prompt.strip()
         if len(optimized_prompt) < 80:
             optimized_prompt = self._compose_optimized_prompt(parsed)
+        optimized_prompt = self._ensure_prompt_has_gain(parsed, optimized_prompt, request)
 
         negative_prompt = llm_output.negative_prompt.strip()
         if len(re.split(r"[，,、;；]+", negative_prompt)) < 6:
@@ -403,17 +408,128 @@ class PromptDesignAgent:
         quality_text = "、".join(parsed.quality_constraints)
         application_text = "、".join(parsed.application_scene) if parsed.application_scene else "高质量图像生成"
         orientation = self._orientation_label(parsed.aspect_ratio)
+        shot_text = self._shot_expansion(parsed)
+        light_text = self._light_expansion(parsed)
+        material_text = self._material_expansion(parsed)
+        mood_text = self._mood_expansion(parsed)
         count_text = f"可作为一组{parsed.count}张方向、角度或细节有差异的系列图。" if parsed.count > 1 else ""
         return (
             f"{orientation}{parsed.aspect_ratio}图像，主题为{subject}，画面呈现{scene}。"
             f"整体风格为{style_text}，适用于{application_text}。"
             f"背景要求：{parsed.background}。"
-            f"画面采用{composition_text}，主体层次清晰，视觉重心稳定。"
+            f"构图镜头：{composition_text}，{shot_text}，主体层次清晰，视觉重心稳定。"
+            f"光影灰度：{light_text}。"
+            f"材质纹理：{material_text}。"
+            f"画面氛围：{mood_text}。"
             f"质量要求：{quality_text}。"
             f"强调自然的明暗过渡、清晰的主体轮廓、干净表面和高级材质质感。"
-            f"整体画面应克制、纯净、具有设计感，适合用于 AI 图像生成模型输出。"
+            f"整体画面克制、纯净、具有设计感。"
             f"{count_text}"
         )
+
+    def _ensure_prompt_has_gain(
+        self,
+        parsed: ParsedRequirement,
+        prompt: str,
+        request: PromptDesignRequest,
+    ) -> str:
+        source = self._clean_source_visual_text(
+            request.user_modified_prompt or request.user_input or ""
+        )
+        prompt = self._sanitize_optimized_prompt(prompt)
+        if not source:
+            return self._append_role_constraints(prompt, request, parsed)
+        if not self._needs_prompt_expansion(source, prompt):
+            return self._append_role_constraints(prompt, request, parsed)
+        expanded = self._compose_expanded_prompt_from_source(parsed, source, request)
+        return self._append_role_constraints(expanded, request, parsed)
+
+    def _needs_prompt_expansion(self, source: str, prompt: str) -> bool:
+        if not prompt:
+            return True
+        source_len = len(source)
+        prompt_len = len(prompt)
+        if source_len >= 70 and prompt_len < min(780, int(source_len * 1.35)):
+            return True
+        if source_len >= 40 and not self._has_expansion_coverage(prompt):
+            return True
+        retained = self._retained_source_detail_ratio(source, prompt)
+        return source_len >= 70 and retained < 0.65
+
+    def _compose_expanded_prompt_from_source(
+        self,
+        parsed: ParsedRequirement,
+        source: str,
+        request: PromptDesignRequest | None = None,
+    ) -> str:
+        subject = parsed.subject or "抽象视觉主题"
+        orientation = self._orientation_label(parsed.aspect_ratio)
+        composition_text = "、".join(parsed.composition)
+        quality_text = "、".join(parsed.quality_constraints)
+        forbidden_text = self._inline_forbidden_from_source(source)
+        negative_clause = f"画面明确避免{forbidden_text}。" if forbidden_text else ""
+        role_clause = self._role_specific_prompt_clause(request, parsed)
+        return (
+            f"{orientation}{parsed.aspect_ratio}{subject}图像，{source.rstrip('。')}。"
+            f"构图镜头：强化{composition_text}，画面主次关系清楚，"
+            f"留白区域保持干净，纹理组之间形成可读的方向、疏密和节奏差异。"
+            f"光影灰度：{self._light_expansion(parsed)}，灰阶从浅到深连续过渡，"
+            f"避免突兀亮斑、死黑块和随机脏点。"
+            f"材质纹理：{self._material_expansion(parsed)}，细线、褶皱、磨砂或流动结构要有秩序，"
+            f"边缘清晰但不过度锐化，表面呈现安静、精密的设计质感。"
+            f"{role_clause}"
+            f"质量约束：{quality_text}。{negative_clause}"
+            f"整体呈现高质量灰度抽象纹理效果，风格克制、纯净、无多余装饰。"
+        )
+
+    def _clean_source_visual_text(self, text: str) -> str:
+        cleaned = re.sub(r"\s+", "", text or "").strip()
+        cleaned = re.sub(r"^(帮我|请|帮忙)?(生成|做|设计|画)(一张|一个|几张|[0-9一二两三四五六七八九十]+张)?", "", cleaned)
+        return cleaned.strip("，。；; ")
+
+    def _retained_source_detail_ratio(self, source: str, prompt: str) -> float:
+        details = self._source_detail_units(source)
+        if not details:
+            return 1.0
+        retained = sum(1 for item in details if item in prompt)
+        return retained / len(details)
+
+    def _source_detail_units(self, source: str) -> list[str]:
+        parts = re.split(r"[，。；;、\n]+", source)
+        details: list[str] = []
+        for part in parts:
+            value = part.strip()
+            if len(value) >= 4 and value not in details:
+                details.append(value)
+        return details
+
+    def _inline_forbidden_from_source(self, source: str) -> str:
+        forbidden: list[str] = []
+        for item in re.findall(r"无[^，。；;、\s]{1,16}", source):
+            value = item.removeprefix("无")
+            if value and value not in forbidden:
+                forbidden.append(value)
+        if not forbidden:
+            return ""
+        return "、".join(forbidden)
+
+    def _append_role_constraints(
+        self,
+        prompt: str,
+        request: PromptDesignRequest,
+        parsed: ParsedRequirement,
+    ) -> str:
+        role_clause = self._role_specific_prompt_clause(request, parsed)
+        if not role_clause:
+            return prompt
+        missing_terms = [
+            term
+            for term in ["摄像头", "安全边界", "笔触线条", "未要求时画面不出现任何文字"]
+            if term in role_clause and term not in prompt
+        ]
+        if not missing_terms:
+            return prompt
+        return f"{prompt}{role_clause}"
 
     def _compose_negative_prompt(self, parsed: ParsedRequirement) -> str:
         negatives = [
@@ -456,6 +572,7 @@ class PromptDesignAgent:
                     f"{orientation}{aspect_ratio}{subject}图像，极简抽象风格，{background}，"
                     f"主体只保留局部轮廓和关键负形，放在黄金分割区域，四周保留大面积纯净黑场。"
                     f"灰度从深黑到冷灰平滑过渡，边缘柔和但可识别，零噪点、无文字水印，"
+                    f"镜头保持局部特写，避免真实摄影细节堆叠，重点突出轮廓、留白和纯净表面。"
                     f"适合做克制的灰度光刻图、手机壁纸和高端CMF纹理参考。"
                 ),
                 description="强调留白、剪影、负形和克制的视觉张力。",
@@ -467,6 +584,7 @@ class PromptDesignAgent:
                     f"{orientation}{aspect_ratio}{subject}图像，强调流线结构、方向角度变化和局部特写张力，"
                     f"{background}，主体轮廓像光刻蚀刻出的灰度曲线，前景深灰、中段中灰、边缘浅灰过渡。"
                     f"构图避免正中，形成斜向视觉路径，高对比但不死黑，边界清晰，表面干净，"
+                    f"镜头贴近主体局部，保留速度感和方向感，但动态感保持轻微、符合画面逻辑。"
                     f"适合输出一组角度不同但风格统一的灰度光刻系列。"
                 ),
                 description="强调方向差异、流线轮廓和加工适配性。",
@@ -478,6 +596,7 @@ class PromptDesignAgent:
                     f"{orientation}{aspect_ratio}{subject}材质纹理图，强调CMF表面设计语言和光刻加工友好的灰度层次。"
                     f"画面以局部纹理、微弱起伏和抽象轮廓构成主体，{background}，"
                     f"灰度过渡细腻、边缘连续、表面无颗粒污染，避免真实摄影感、卡通感和复杂背景。"
+                    f"镜头以微距材质视角呈现，突出表面细密纹理、压印感和可加工边界。"
                     f"整体像高端手机背壳上的隐性纹理，低调、精密、可加工。"
                 ),
                 description="强调材质表面、CMF语言和可加工纹理。",
@@ -527,8 +646,11 @@ class PromptDesignAgent:
             llm=llm or self._inactive_llm_metadata(),
             rethink=self._build_rethink(request, status, task_type, parsed),
             memory=self._session_memory(request.session_id),
+            role_template_id=self._role_template(request).template_id,
+            role_template_name=self._role_template(request).name,
         )
         self._history.setdefault(request.session_id, []).append(result)
+        self._save_history()
         return result
 
     def _find_previous(self, request: PromptDesignRequest) -> PromptDesignResult | None:
@@ -719,6 +841,61 @@ class PromptDesignAgent:
             return "横版"
         return "方形"
 
+    def _shot_expansion(self, parsed: ParsedRequirement) -> str:
+        subject_text = " ".join([parsed.subject or "", parsed.scene or ""])
+        if any(keyword in subject_text for keyword in ["局部", "特写", "纹理"]):
+            return "局部特写视角，保留主体关键轮廓和可读细节"
+        if self._orientation_label(parsed.aspect_ratio) == "竖版":
+            return "竖向中近景视角，主体沿纵向展开"
+        return "稳定中景视角，主体关系清楚"
+
+    def _light_expansion(self, parsed: ParsedRequirement) -> str:
+        if self._has_any(parsed.style, ["灰度", "光刻", "黑白"]):
+            return "使用纯灰度明暗关系，深灰、中灰、浅灰层次连续，避免彩色干扰"
+        return "使用柔和自然光影，明暗关系清楚，避免过曝和死黑"
+
+    def _material_expansion(self, parsed: ParsedRequirement) -> str:
+        if self._has_any(parsed.style, ["CMF", "材质", "纹理", "光刻"]):
+            return "表面细腻干净，纹理连续，边缘适合光刻或CMF表面加工"
+        return "表面细节自然，轮廓清晰，质感干净"
+
+    def _mood_expansion(self, parsed: ParsedRequirement) -> str:
+        if self._has_any(parsed.style, ["极简", "光刻", "CMF"]):
+            return "克制、安静、精密，具有高端工业设计感"
+        if self._has_any(parsed.style, ["水墨", "山川", "云海"]):
+            return "空灵、自然、留白充足，具有东方山水层次"
+        return "统一、干净、视觉焦点明确"
+
+    def _role_template(self, request: PromptDesignRequest):
+        return resolve_role_template(
+            request.role_template_id,
+            request.custom_role_template_name,
+            request.custom_role_template,
+        )
+
+    def _role_specific_prompt_clause(
+        self,
+        request: PromptDesignRequest | None,
+        parsed: ParsedRequirement,
+    ) -> str:
+        if request is None:
+            return ""
+        role = self._role_template(request)
+        role_text = role.content
+        clauses: list[str] = []
+        if "手机后壳" in role_text or "摄像头" in role_text:
+            clauses.append(
+                "手机后壳适配：保持竖版后壳安全边界，核心纹理避开左上摄像头开孔区域，"
+                "上下左右留出可裁切余量，纹理不溢出边界。"
+            )
+        if "笔触" in role_text or "线条" in role_text:
+            clauses.append(
+                "笔触线条：线条排布清晰有序，疏密变化自然，避免重复交叉、粘连和相互干扰。"
+            )
+        if "指定文字" in role_text or "文字元素" in role_text:
+            clauses.append("文字元素：仅在用户明确要求时保留指定文字，未要求时画面不出现任何文字。")
+        return "".join(clauses)
+
     def _merge_unique(self, *lists: list[str]) -> list[str]:
         merged: list[str] = []
         for items in lists:
@@ -751,11 +928,26 @@ class PromptDesignAgent:
         enriched: list[PromptVariant] = []
         for index, fallback_variant in enumerate(fallback):
             candidate = variants[index] if index < len(variants) else fallback_variant
-            if len(candidate.prompt) < 150:
+            if len(candidate.prompt) < 150 or not self._has_expansion_coverage(candidate.prompt):
                 enriched.append(fallback_variant)
             else:
                 enriched.append(candidate)
         return enriched[:3]
+
+    def _has_expansion_coverage(self, prompt: str) -> bool:
+        coverage_groups = [
+            ["主体", "轮廓", "形态", "局部", "特写"],
+            ["背景", "场景", "留白", "黑场"],
+            ["构图", "视角", "镜头", "黄金分割", "斜向"],
+            ["光影", "灰度", "明暗", "高对比", "渐变"],
+            ["材质", "纹理", "表面", "CMF", "光刻"],
+            ["清晰", "零噪点", "无文字", "水印", "加工"],
+        ]
+        matched = 0
+        for group in coverage_groups:
+            if any(keyword in prompt for keyword in group):
+                matched += 1
+        return matched >= 4
 
     def _merge_negative_prompt(self, primary: str, fallback: str) -> str:
         items: list[str] = []
@@ -778,6 +970,44 @@ class PromptDesignAgent:
             for session_id, items in data.items()
             if isinstance(items, list)
         }
+
+    def _load_history(self) -> dict[str, list[PromptDesignResult]]:
+        if not self._history_path or not self._history_path.exists():
+            return {}
+        try:
+            data = json.loads(self._history_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {}
+        if not isinstance(data, dict):
+            return {}
+
+        history: dict[str, list[PromptDesignResult]] = {}
+        for session_id, versions in data.items():
+            if not isinstance(versions, list):
+                continue
+            parsed_versions: list[PromptDesignResult] = []
+            for item in versions:
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    parsed_versions.append(PromptDesignResult.model_validate(item))
+                except Exception:
+                    continue
+            if parsed_versions:
+                history[str(session_id)] = parsed_versions
+        return history
+
+    def _save_history(self) -> None:
+        if not self._history_path:
+            return
+        payload = {
+            session_id: [item.model_dump(mode="json") for item in versions]
+            for session_id, versions in self._history.items()
+        }
+        self._history_path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
 
     def _save_memory(self) -> None:
         if not self._memory_path:
@@ -815,11 +1045,18 @@ class PromptDesignAgent:
 
     def _request_with_memory(self, request: PromptDesignRequest) -> PromptDesignRequest:
         memory = self._session_memory(request.session_id)
-        if not memory:
+        role = self._role_template(request)
+        if not memory and not role:
             return request
         context = dict(request.context)
-        context["memory"] = memory
-        context["memory_instruction"] = "优先吸收这些用户反馈来优化 prompt 模板、变体差异和负面提示词。"
+        if memory:
+            context["memory"] = memory
+            context["memory_instruction"] = "优先吸收这些用户反馈来优化 prompt 模板、变体差异和负面提示词。"
+        context["role_template"] = {
+            "template_id": role.template_id,
+            "name": role.name,
+            "is_custom": role.is_custom,
+        }
         return request.model_copy(update={"context": context})
 
     def _apply_memory_to_prompt(self, session_id: str, prompt: str) -> str:
@@ -846,9 +1083,11 @@ class PromptDesignAgent:
         parsed: ParsedRequirement,
     ) -> list[str]:
         memory = self._session_memory(request.session_id)
+        role = self._role_template(request)
         return [
             f"重新检查任务类型：{task_type.value}，当前状态：{status.value}。",
             f"保留核心意图：主题={parsed.subject or '未指定'}，比例={parsed.aspect_ratio}，数量={parsed.count}。",
+            f"当前扩展角色模板：{role.name}。",
             "确认输出仍是可编辑 Prompt，必须由用户确认后才进入 READY_FOR_GENERATION。",
             f"套用记忆偏好：{memory[-1] if memory else '暂无历史反馈，按当前需求生成。'}",
         ]

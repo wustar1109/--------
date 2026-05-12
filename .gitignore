@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.playwright-mcp/
+.omx/
+
+.env
+.prompt_design_memory.json
+.prompt_design_history.json
+.generation_history.json

@@ -76,9 +76,12 @@ class PromptDesignRequest(BaseModel):
     user_modified_prompt: str | None = None
     previous_prompt_version_id: str | None = None
     mode: PromptDesignMode = PromptDesignMode.CREATE
+    role_template_id: str = "phone_case_texture_expert"
+    custom_role_template_name: str | None = None
+    custom_role_template: str | None = None
     context: dict[str, Any] = Field(default_factory=dict)
 
-    @field_validator("user_input", "user_modified_prompt")
+    @field_validator("user_input", "user_modified_prompt", "custom_role_template_name", "custom_role_template")
     @classmethod
     def strip_text(cls, value: str | None) -> str | None:
         if value is None:
@@ -103,3 +106,5 @@ class PromptDesignResult(BaseModel):
     llm: PromptDesignLLMMetadata = Field(default_factory=PromptDesignLLMMetadata)
     rethink: list[str] = Field(default_factory=list)
     memory: list[str] = Field(default_factory=list)
+    role_template_id: str = "phone_case_texture_expert"
+    role_template_name: str = "手机后壳纹理提示词专家"

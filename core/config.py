@@ -9,6 +9,7 @@ SILICONFLOW_DEFAULT_MODEL = "deepseek-ai/DeepSeek-V4-Flash"
 KIMI_DEFAULT_BASE_URL = "https://api.moonshot.cn/v1"
 KIMI_DEFAULT_MODEL = "moonshot-v1-8k"
 OPENAI_DEFAULT_MODEL = "gpt-4o-mini"
+COMFYUI_DEFAULT_BASE_URL = "http://127.0.0.1:8188"
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -26,6 +27,15 @@ class LLMSettings:
     model: str
     api_key: str | None
     base_url: str | None
+    timeout_seconds: float
+
+
+@dataclass(frozen=True)
+class ComfyUISettings:
+    enabled: bool
+    mock: bool
+    base_url: str
+    workflow_path: str | None
     timeout_seconds: float
 
 
@@ -75,4 +85,14 @@ def get_llm_settings() -> LLMSettings:
         api_key=api_key,
         base_url=base_url.strip() if base_url else None,
         timeout_seconds=float(os.getenv("PROMPT_DESIGN_LLM_TIMEOUT_SECONDS", "20")),
+    )
+
+
+def get_comfyui_settings() -> ComfyUISettings:
+    return ComfyUISettings(
+        enabled=_env_bool("COMFYUI_ENABLED", False),
+        mock=_env_bool("COMFYUI_MOCK", True),
+        base_url=(os.getenv("COMFYUI_BASE_URL") or COMFYUI_DEFAULT_BASE_URL).strip().rstrip("/"),
+        workflow_path=(os.getenv("COMFYUI_WORKFLOW_PATH") or "").strip() or None,
+        timeout_seconds=float(os.getenv("COMFYUI_TIMEOUT_SECONDS", "30")),
     )

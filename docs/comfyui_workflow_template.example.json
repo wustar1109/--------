@@ -1,0 +1,22 @@
+{
+  "example_node_positive": {
+    "inputs": {
+      "text": "{{prompt}}"
+    },
+    "class_type": "CLIPTextEncode"
+  },
+  "example_node_negative": {
+    "inputs": {
+      "text": "{{negative_prompt}}"
+    },
+    "class_type": "CLIPTextEncode"
+  },
+  "example_node_latent": {
+    "inputs": {
+      "width": "{{width}}",
+      "height": "{{height}}",
+      "batch_size": "{{count}}"
+    },
+    "class_type": "EmptyLatentImage"
+  }
+}

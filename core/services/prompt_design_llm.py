@@ -8,6 +8,7 @@ from core.config import LLMSettings, get_llm_settings
 from core.models.prompt_design_llm_schema import PromptDesignLLMOutput
 from core.models.prompt_design_schema import PromptDesignRequest, PromptDesignResult
 from core.models.prompt_design_schema import TaskType
+from core.prompts.prompt_design_role_templates import resolve_role_template
 from core.prompts.prompt_design_system_prompt import PROMPT_DESIGN_SYSTEM_PROMPT
 
 
@@ -48,14 +49,24 @@ class BasePromptDesignLLMClient:
     def enabled(self) -> bool:
         return self.settings.enabled and self.settings.provider == self.provider
 
-    def _build_instructions(self) -> str:
+    def _build_instructions(self, request: PromptDesignRequest | None = None) -> str:
+        role_template = resolve_role_template(
+            request.role_template_id if request else None,
+            request.custom_role_template_name if request else None,
+            request.custom_role_template if request else None,
+        )
         return (
             f"{PROMPT_DESIGN_SYSTEM_PROMPT}\n\n"
+            f"当前角色模板：{role_template.name}\n{role_template.content}\n\n"
             "你必须输出结构化 JSON 对象，并严格遵守字段要求。"
             "不要输出解释性 Markdown，不要调用任何图像生成工具。"
             "status、版本号和是否进入生成流程由外层 Agent 控制，不要自行确认生成。"
             "如果用户输入是修订请求，应结合 previous_prompt_version 中的主题、比例、数量和质量约束继续优化。"
+            "采用 Prompt-Expander 式维度扩展：在不偏离用户意图的前提下，补齐主体形态、场景背景、"
+            "构图镜头、光影灰度、材质纹理、氛围和质量约束。"
+            "optimized_prompt 只能是可直接用于生图的一段画面描述，不得包含偏好吸收、修改说明、等待确认等元信息。"
             "prompt_variants 至少给出 3 个版本，variant_id 使用 v1、v2、v3 这样的稳定短 ID。"
+            "每个 prompt_variant 都要是完整可生图 prompt，并且彼此在构图、材质、灰度层次或加工约束上明确不同。"
             "generation_params.suggested_provider 默认为 comfyui，suggested_model 默认为 flux_or_sdxl。"
         )
 
@@ -64,8 +75,18 @@ class BasePromptDesignLLMClient:
         request: PromptDesignRequest,
         previous: PromptDesignResult | None,
     ) -> str:
+        role_template = resolve_role_template(
+            request.role_template_id,
+            request.custom_role_template_name,
+            request.custom_role_template,
+        )
         payload = {
             "request": request.model_dump(mode="json"),
+            "role_template": {
+                "template_id": role_template.template_id,
+                "name": role_template.name,
+                "is_custom": role_template.is_custom,
+            },
             "previous_prompt_version": previous.model_dump(mode="json") if previous else None,
             "output_contract": {
                 "task_type": "classify the request",
@@ -79,9 +100,9 @@ class BasePromptDesignLLMClient:
         }
         return json.dumps(payload, ensure_ascii=False)
 
-    def _build_chat_system_prompt(self, provider_label: str) -> str:
+    def _build_chat_system_prompt(self, provider_label: str, request: PromptDesignRequest | None = None) -> str:
         return (
-            f"{self._build_instructions()}\n\n"
+            f"{self._build_instructions(request)}\n\n"
             f"你正在通过 {provider_label} Chat Completions JSON 模式输出结果。"
             "最终回复必须是一个可被 JSON.parse 解析的对象，不能包含 Markdown 代码块。"
             "JSON 必须包含这些顶层字段："
@@ -94,7 +115,8 @@ class BasePromptDesignLLMClient:
             "prompt_variants 是至少 3 个对象，每个包含 variant_id, name, prompt, description。"
             "generation_params 必须包含 count, aspect_ratio, width, height, "
             "suggested_provider, suggested_model, mode, quality。"
-            "optimized_prompt 必须是 120 到 260 个中文字符的完整生图提示词。"
+            "optimized_prompt 必须是 120 到 280 个中文字符的单段完整生图提示词。"
+            "每个 prompt_variants[].prompt 必须是 120 到 280 个中文字符的单段完整生图提示词。"
             "negative_prompt 至少包含 10 个逗号分隔的负面元素。"
             "如果 aspect_ratio 是 9:16，width 必须小于 height；如果是 16:9，width 必须大于 height。"
         )
@@ -113,7 +135,7 @@ class BasePromptDesignLLMClient:
         payload = {
             "model": self.model,
             "messages": [
-                {"role": "system", "content": self._build_chat_system_prompt(provider_label)},
+                {"role": "system", "content": self._build_chat_system_prompt(provider_label, request)},
                 {"role": "user", "content": self._build_input(request, previous)},
             ],
             "response_format": {"type": "json_object"},
@@ -262,7 +284,7 @@ class OpenAIPromptDesignLLMClient(BasePromptDesignLLMClient):
 
         response = await self._client.responses.parse(
             model=self.model,
-            instructions=self._build_instructions(),
+            instructions=self._build_instructions(request),
             input=self._build_input(request, previous),
             text_format=PromptDesignLLMOutput,
             temperature=0.3,
